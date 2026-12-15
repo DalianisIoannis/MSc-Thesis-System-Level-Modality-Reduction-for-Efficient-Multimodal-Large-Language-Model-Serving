@@ -314,4 +314,6 @@ If you use this work in your research, please cite:
 
 ## 📄 License
 
-This project is licensed under the MIT License - see LICENSE file for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+The files under `vllm/` come from [vLLM](https://github.com/vllm-project/vllm) v0.8.4 and remain under the Apache License 2.0 - see [vllm/LICENSE](vllm/LICENSE). Of these, `vllm/vllm/assets/video.py` has been modified to add the frame sampling strategies.
