@@ -71,7 +71,7 @@ def video_to_ndarrays(path: str, num_frames: int = -1) -> npt.NDArray:
     for i in range(total_frames):
         ret, frame = cap.read()
         if ret:
-            frames.append(frame)
+            frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     cap.release()
 
     frames = np.stack(frames)
@@ -95,7 +95,7 @@ def _read_and_uniformly_sample_frames(path: str, max_frames: int = -1) -> npt.ND
         ret, frame = cap.read()
         if not ret:
             break
-        all_frames.append(frame)
+        all_frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     cap.release()
 
     if not all_frames:
@@ -330,7 +330,7 @@ def video_to_ndarrays_all_frames(path: str) -> npt.NDArray:
         ret, frame = cap.read()
         if not ret:
             break
-        frames.append(frame)
+        frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     cap.release()
     
     if not frames:
@@ -394,7 +394,7 @@ def video_to_ndarrays_fixed_rate_sampling(path: str, target_fps: float) -> npt.N
         cap.set(cv2.CAP_PROP_POS_FRAMES, idx) # Set the read pointer to the specific frame index
         ret, frame = cap.read()
         if ret:
-            sampled_frames.append(frame)
+            sampled_frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         else:   # Handle cases where a frame might not be readable even if index is valid
             print(f"Warning: Could not read frame at index {idx} from {path}. Skipping.")
             
@@ -522,7 +522,7 @@ def sample_frames_by_motion(video_path: str, max_frames: int = 32, motion_thresh
         cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
         ret, frame = cap.read()
         if ret:
-            sampled_frames.append(frame)
+            sampled_frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         else:
             print(f"  Warning: Could not read frame at index {idx} from {video_path}. Skipping.")
     cap.release()
@@ -605,7 +605,7 @@ def sample_frames_by_sharpness(video_path: str, max_frames: int = 32, sharpness_
         cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
         ret, frame = cap.read()
         if ret:
-            sampled_frames.append(frame)
+            sampled_frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         else:
             print(f"  Warning: Could not read frame at index {idx} from {video_path}. Skipping.")
     cap.release()
@@ -653,7 +653,7 @@ def video_to_ndarrays_clever_sample(path: str, strategy: str = "uniform", param_
     for i in param_dict:
         num = str(param_dict[i]).replace(".", "_")
         save_nam += f"_{i}_{num}"
-    save_nam += ".npy"
+    save_nam += "_rgb.npy" # files without "_rgb" may hold BGR frames from before the colour fix
 
     # print(f"\n- Sampling '{path.split('/academic_source/')[-1]}' strategy -> '{strategy}'\tparams -> {param_dict} -")
     print(f"- Sampling '{path.split('/academic_source/')[-1]}' strategy -> '{strategy}'\tparams -> {param_dict} -")
@@ -709,7 +709,7 @@ def video_to_pil_images_list(path: str,
                              num_frames: int = -1) -> List[Image.Image]:
     frames = video_to_ndarrays(path, num_frames)
     return [
-        Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        Image.fromarray(frame)
         for frame in frames
     ]
 
