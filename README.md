@@ -2,7 +2,7 @@
 
 ## 📌 Project Overview
 
-This repository contains the thesis implementation and benchmark infrastructure for evaluating **system-level modality reduction techniques** to optimize the serving of Multimodal Large Language Models (MLLMs). The core insight is that intelligently reducing input modalities (images and videos) can dramatically improve serving efficiency without significantly compromising task quality.
+This repository contains the thesis implementation and benchmark infrastructure for evaluating **system-level modality reduction techniques** to optimize the serving of Multimodal Large Language Models (MLLMs). The core insight is that reducing input modalities (smaller images, fewer video frames) can greatly improve serving efficiency, at a cost in task quality that depends on the task and on how much is removed.
 
 ## 🙏 Acknowledgments
 
@@ -21,10 +21,10 @@ This repository contains the thesis implementation and benchmark infrastructure 
 
 | Modality | Technique | Results |
 |----------|-----------|---------|
-| **Images** | Proportional resizing | ↓ 51% TTFT, ↓ 53% KV cache, ↓ ~4% accuracy |
-| **Videos** | Scene-change intelligent frame sampling | ↓ 79% TTFT, ↓ 76% KV cache, maintained accuracy |
+| **Images** | Proportional resizing | Up to ↓ 51% TTFT and ↓ 53% KV cache, ↓ ~4% accuracy (MMBench) |
+| **Videos** | Fewer frames, selected by scene change | Up to ↓ 79% TTFT and ↓ 76% KV cache, ↓ ~9% accuracy (Video-MME) |
 
-These optimizations can be applied at the system level without model retraining, making them immediately deployable in production MLLM serving infrastructure.
+These optimizations are applied at the system level, without model retraining. See [Thesis Results & Key Findings](#-thesis-results--key-findings) for what the numbers are measured against.
 
 ## 📊 LLMPerf Inference Benchmark Suite
 
@@ -40,7 +40,7 @@ This is the **most critical contribution** for video optimization. The module pr
 - **Scene Change Detection (`sample_frames_by_scene_change_open_cv_version`)**:
   - Uses `scenedetect.ContentDetector` to identify meaningful scene boundaries
   - Intelligently selects key frames: first, middle, and last of each scene
-  - Dramatically reduces redundant frame processing compared to uniform sampling
+  - Returns at most `max_frames` frames, and fewer when the video has few scenes
   - Falls back to uniform sampling when no scenes are detected
   
 - **Uniform Baseline Sampling (`_read_and_uniformly_sample_frames`)**:
@@ -56,7 +56,7 @@ This is the **most critical contribution** for video optimization. The module pr
 Implements proportional image downsizing as a system-level optimization:
 - Adjustable resize ratios to find optimal speed/accuracy trade-offs
 - Direct integration into the serving pipeline
-- Minimal quality impact on most vision tasks
+- Quality impact depends on the task and the resize ratio
 
 #### 3. **Benchmarking Infrastructure (`llmperf/`)**
 
@@ -260,35 +260,46 @@ This script tests various optimization parameters:
 
 ### Performance Impact Summary
 
-Evaluated on NVIDIA A100 GPUs with models like Qwen2-VL, LLaVA, and Mistral:
+Evaluated on NVIDIA A100 GPUs with Qwen2-VL, LLaVA-OneVision and Pixtral models. Each percentage is an average over all models and reduction levels for one benchmark. "Up to" refers to the benchmark with the largest gain.
 
 #### **Image Optimization (Proportional Resizing)**
-- **Speed improvement**: Up to 51% reduction in Time-to-First-Token (TTFT)
-- **Memory improvement**: Up to 53% reduction in KV cache footprint
-- **Quality trade-off**: Minimal accuracy loss (~4%) across vision tasks
-- **Sweet spot**: 50-70% of original resolution maintains quality while achieving significant speedup
 
-#### **Video Optimization (Scene Change Detection)**
-- **Speed improvement**: Up to 79% reduction in TTFT
-- **Memory improvement**: Up to 76% reduction in KV cache usage
-- **Quality trade-off**: Maintained competitive accuracy (often equal or better than uniform sampling)
-- **Key advantage**: Scene-aware sampling captures semantically important frames, avoiding redundancy
+Compared with the original image size:
 
-### Evaluation Benchmarks
+- **Speed**: up to 51% lower Time-to-First-Token (TTFT), on LLaVA-Bench
+- **Memory**: up to 53% smaller KV cache footprint, on COCO captioning
+- **Quality**: accuracy fell by about 4% on MMBench. ROUGE-L rose by 2.7% on COCO captioning and fell by 4.5% on LLaVA-Bench
 
-Results validated across diverse vision-language tasks:
-- **Detection**: Object detection in images/videos
-- **Captioning**: Image and video captioning
-- **VQA**: Visual question answering
-- **MC**: Multiple-choice video understanding
-- **Spatial reasoning**: Scene understanding and temporal reasoning
+#### **Video Optimization (Fewer Frames, Selected by Scene Change)**
 
-### Why This Matters
+Compared with scene-change sampling at 64 frames, using 32, 16, 8 and 4 frames:
 
-✅ **System-level approach**: No model retraining required
-✅ **Immediate deployment**: Drop-in optimization for existing MLLM serving infrastructure  
-✅ **Scalability**: Multiplicative benefits when combined with other optimizations
-✅ **Production-ready**: Tested on high-throughput vLLM engine with real workloads
+- **Speed**: up to 79% lower TTFT, on TempCompass captioning
+- **Memory**: up to 76% smaller KV cache footprint, on TempCompass captioning
+- **Quality**: accuracy fell by 9.2% on Video-MME. ROUGE-L rose by 4.1% on TempCompass captioning and fell by 4.5% on MMBench-Video
+
+These gains come from using fewer frames. They do not show that scene-change sampling is better than uniform sampling with the same number of frames.
+
+#### **Scene Change vs. Default Sampling**
+
+In a separate evaluation with the [VLMEvalKit fork](https://github.com/DalianisIoannis/VLMEvalKit) (350 Video-MME questions, 64-frame setting), scene-change sampling scored lower than the toolkit's default sampling for every model:
+
+| Model | Default | Scene change (at most 64 frames) |
+|---|---|---|
+| Qwen2-VL-2B | 61.7% | 60.3% |
+| Qwen2-VL-7B | 70.6% | 64.9% |
+| LLaVA-OneVision-0.5B | 50.0% | 48.0% |
+| LLaVA-OneVision-7B | 70.9% | 65.7% |
+| Pixtral-12B | 70.3% | 64.0% |
+
+Scene-change sampling can return fewer frames than the limit, so this is not a comparison at equal frame counts.
+
+### ⚠️ Colour Fix After the Thesis
+
+The thesis results were produced before a colour bug in `vllm/vllm/assets/video.py` was fixed. The uniform, fixed-rate, motion and sharpness strategies passed frames to the models with red and blue swapped. Scene-change sampling was not affected.
+
+- **Affected**: quality comparisons between scene-change sampling and the other strategies in the thesis (Section 3.5). They have not been re-run with the fix, so they should not be used to rank the strategies.
+- **Not affected**: the image results, and the scene-change results at different frame counts listed above.
 
 ## 🔍 What to Focus On
 
